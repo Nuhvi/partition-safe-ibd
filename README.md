@@ -118,9 +118,9 @@ is the higher one, because the weight pulls it back toward the law. The band
 starts in 2011-12, where the first three-year anchor exists. Before 2014 the
 price law is not a lower bound, so those anchors are outside the rule.
 
-## How stale can the node be?
+## The cost of staleness
 
-The table gives the staleness tolerance for the last ten years. The script
+The table gives the cost of a stale anchor over the last ten years. The script
 `margin_lookback.py` computes it. Every row uses the weight and skips anchors
 before 2014.
 
@@ -163,14 +163,6 @@ weight. Its spread grows with age, it crosses above $1$ at four years, and it
 falls under the 5% line at five. The blue band uses the weight and stays inside
 the corridor at every age.
 
-**Tolerate up to two years silently. Ask for an update at two to three years.
-Require a manual checkpoint beyond three years.** One year is the default in
-the table.
-
-Beyond three years the weight is below $0.2$, and the bar is nearly the bottom
-law. The margin is no longer doing work; the price law is. That is why the
-deployment asks for a checkpoint at that age.
-
 ## The 5% check
 
 This section uses the base bar, without the margin. It is the conservative
@@ -202,7 +194,7 @@ sampled anchor and the median-law version.
 
 ![estimated-work history](research/figures/estimated_work_history.png)
 
-The all-checkpoint scan covers 290 sampled 2016+ checkpoints. Under the bottom
+The all-checkpoint scan covers 291 sampled 2016+ checkpoints. Under the bottom
 law the minimum is $\Phi=0.0546$ at 2018.53. The maximum safe **network** share
 is 5.18%. 5% is safe with a 3.5% margin, and **6% is not safe.** The 2016–20
 bottom-law anchors have $\Phi$ below the 10% line. Under the median law the
@@ -299,8 +291,6 @@ the bar.
    that does not contain the mark.
 9. Check that the tip's time is within one hour of the clock. This is a
    liveness check.
-10. If the anchor is older than three years, stop and require a manual
-    checkpoint. Two years is the silent limit. One year is the default.
 
 ## Reproduce
 

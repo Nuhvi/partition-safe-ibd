@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Staleness tolerance for the decayed median-distance margin.
+"""Staleness table for the decayed median-distance margin.
 
 For every moment in the last 10 years, take the latest trusted block X
 earlier and set

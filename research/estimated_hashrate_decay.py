@@ -12,10 +12,10 @@ The left panel draws the weight that follows from that measurement:
     w(age) = exp[ -(age / 2.3 years)^2 ]
 
 The right panel shows what the weight does to the finality test.  Phi is the
-bar divided by the honest work.  The current rule holds the distance at full
-weight, so the spread of Phi grows with the age of the anchor; at four and five
-years it climbs above 1 and the honest chain is denied, and it falls below the
-5% line.  The decayed rule stays inside the corridor at every age.
+bar divided by the honest work.  Without the decay, the bar holds the distance
+at full weight, so the spread of Phi grows with the age of the anchor; at four
+and five years it climbs above 1 and the honest chain is denied, and it falls
+below the 5% line.  The decayed rule stays inside the corridor at every age.
 
 Anchors before 2014 are skipped: the price law is not a lower bound there.
 
@@ -96,7 +96,7 @@ def fig():
     a1.plot(tt, [M.margin_weight(x * M.YEAR) for x in tt], color=BLUE, lw=1.6,
             label=r"weight $w=\exp[-(age/2.3\,\mathrm{y})^2]$")
     a1.plot([0, 5], [1, 1], color=GREY, lw=1.3, ls="--",
-            label="current rule: weight 1, held")
+            label="no decay: weight 1, held")
     a1.plot([x for x, _ in slopes], [b for _, b in slopes], "o", color=INK,
             ms=5.5, label="measured slope of log(actual/median)")
     a1.set_xlim(0, 5)
@@ -111,12 +111,12 @@ def fig():
     a2.axhspan(1.0, 2.0, color=ORANGE, alpha=0.10)
     a2.fill_between(ages, [h[0] for h in hold], [h[1] for h in hold],
                     color=GREY, alpha=0.30, lw=0,
-                    label="current rule: min to max Phi")
+                    label=r"no decay: min to max $\Phi$")
     a2.plot(ages, [h[0] for h in hold], color=GREY, lw=1.3, ls="--")
     a2.plot(ages, [h[1] for h in hold], color=GREY, lw=1.3, ls="--")
     a2.fill_between(ages, [d[0] for d in decay], [d[1] for d in decay],
                     color=BLUE, alpha=0.28, lw=0,
-                    label="decayed weight: min to max Phi")
+                    label=r"decayed weight: min to max $\Phi$")
     a2.plot(ages, [d[0] for d in decay], color=BLUE, lw=1.5)
     a2.plot(ages, [d[1] for d in decay], color=BLUE, lw=1.5)
     a2.axhline(S5, color=RED, lw=1.1)
