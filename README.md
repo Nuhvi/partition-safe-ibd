@@ -83,43 +83,58 @@ d(\text{anchor})=\frac{H_{\text{actual}}(\text{anchor})}
 $$
 
 The node calls this block the anchor. The bar is the bottom-law work times the
-deviation:
+deviation, with a weight that falls as the anchor ages:
 
 $$
-\boxed{\;\text{bar}(T)=d(\text{anchor})\,r(\text{anchor})\,\hat h(T)\;}.
+\boxed{\;\text{bar}(T)=d(\text{anchor})^{\omega(T)}\,r(\text{anchor})\,\hat h(T),
+\qquad \omega(T)=e^{-(T/2.3\,\text{y})^2}\;}
 $$
 
 The distance uses the **median** law, not the bottom law. The median is the
 center of the price law. The distance is one point at the anchor, not an
-average. The node has no data after the anchor, and post-anchor data would let
-the candidate set its own bar.
+average.
+
+The distance ages. The slope of the log difference between the actual and the
+median law against its own past is $0.99$ at a quarter of a year, $0.83$ at one
+year, $0.45$ at two years, and $0.10$ at three. A distance held at full weight
+after three years is an estimate that the data no longer support. So the weight
+falls: $1$ at the anchor, $0.18$ at three years, and $0.01$ at five years. The
+bar reverts to the bottom law. The node trusts the model when it can no longer
+trust the observation.
+
+The node has no data after the anchor, and post-anchor data would let the
+candidate set its own bar.
 
 The bar is the bottom law raised when the actual is above the median, and
 lowered when it is below. That is the correction.
 
 ![estimated hashrate](research/figures/estimated_hashrate.png)
 
-The figure shows the actual hashrate, the two laws, and the bottom law with a
-one-year margin. The blue line is `bottom × d(t−1y)`. The shaded bands mark the
-5% false-positive moments and the denial moments. In the last ten years the
-one-year margin has no such moments.
+The figure shows the actual hashrate, the two laws, and a band of bars. The
+band spans anchor ages from two weeks to three years. The two dashed edges are
+those ages, and the fill is every age between. Which edge is higher depends on
+where the network sits. When the actual is below the median law, the stale bar
+is the higher one, because the weight pulls it back toward the law. The band
+starts in 2011-12, where the first three-year anchor exists. Before 2014 the
+price law is not a lower bound, so those anchors are outside the rule.
 
 ## How stale can the node be?
 
 The table gives the staleness tolerance for the last ten years. The script
-`margin_lookback.py` computes it.
+`margin_lookback.py` computes it. Every row uses the weight and skips anchors
+before 2014.
 
-| age of the latest trusted block | 5% false-positive moments | denial moments | min $\Phi$ | safe share | max $\Phi$ | verdict |
-|---|---:|---:|---:|---:|---:|---|
-| 2 weeks | 0 | 0 | 0.360 | 26.5% | 0.376 | safe |
-| 1 month | 0 | 0 | 0.335 | 25.1% | 0.447 | safe |
-| 3 months | 0 | 0 | 0.277 | 21.7% | 0.561 | safe |
-| 6 months | 0 | 0 | 0.224 | 18.3% | 0.596 | safe |
-| 1 year | 0 | 0 | 0.176 | 15.0% | 0.587 | default |
-| 2 years | 0 | 8 | 0.125 | 11.1% | 0.697 | safe |
-| 3 years | 0 | 28 | 0.115 | 10.3% | 0.868 | small |
-| 4 years | 23 | 41 | 0.002 | 0.2% | 1.038 | unsafe |
-| 5 years | 54 | 73 | 0.001 | 0.1% | 1.265 | unsafe |
+| age of the latest trusted block | 5% false-positive moments | denial moments | min $\Phi$ | safe share | max $\Phi$ |
+|---|---:|---:|---:|---:|---|
+| 2 weeks | 0 | 0 | 0.361 | 26.5% | 0.376 |
+| 1 month | 0 | 0 | 0.334 | 25.1% | 0.446 |
+| 3 months | 0 | 0 | 0.275 | 21.6% | 0.555 |
+| 6 months | 0 | 0 | 0.218 | 17.9% | 0.574 |
+| 1 year | 0 | 0 | 0.155 | 13.4% | 0.539 |
+| 2 years | 0 | 0 | 0.105 | 9.5% | 0.482 |
+| 3 years | 0 | 0 | 0.102 | 9.2% | 0.429 |
+| 4 years | 0 | 0 | 0.099 | 9.0% | 0.390 |
+| 5 years | 0 | 0 | 0.095 | 8.7% | 0.379 |
 
 * **5% false-positive moments**: moments where the bar rate is below $0.0526$ of
   the actual. A 5% fork would pass there.
@@ -128,26 +143,39 @@ The table gives the staleness tolerance for the last ten years. The script
 * **min / max $\Phi$**: the same two tests on the **cumulative** work from the
   anchor. This is the finality test. The moments are the per-period view.
 
-The four- and five-year gaps reach 2011–2013, where the actual was far below
-the median. The margin does not cover that era.
+Every row is clean. In the last ten years no moment falls below $0.0526$ of the
+actual, and no moment rises above the actual. The weight removes both failure
+modes. Without it, the four- and five-year rows held a distance measured in
+2011–2013, where the actual was far below the median law. The bar then sat above
+the honest work at some moments, and under a 5% fork at others.
 
-The cumulative numbers are the finality test. Up to three years the cumulative
-$\max\Phi$ is below 1, so the honest chain still finalizes. Two and three years
-have transient denial moments, not failures. Four years is the first unsafe
-value. The bar falls to 0.2% of the actual at some moments, so a 5% fork
-passes.
+The cost of a stale anchor is a weaker bound, not a broken rule. The worst
+network share that the bar keeps out falls from 26.5% at two weeks to 8.7% at
+five years. The bar settles onto the bottom law, and the bottom law is the
+conservative level.
+
+![why the weight falls](research/figures/estimated_hashrate_decay.png)
+
+The left panel draws the weight and the measured reversion that fixes its
+shape. The right panel is the finality test: the bar divided by the honest
+work, worst case at each anchor age. The grey band holds the distance at full
+weight. Its spread grows with age, it crosses above $1$ at four years, and it
+falls under the 5% line at five. The blue band uses the weight and stays inside
+the corridor at every age.
 
 **Tolerate up to two years silently. Ask for an update at two to three years.
 Require a manual checkpoint beyond three years.** One year is the default in
-the figure.
+the table.
 
-The margin helps up to about three years. At four years the correction is no
-longer helpful: the bar is too low at some moments, and a 5% fork passes.
+Beyond three years the weight is below $0.2$, and the bar is nearly the bottom
+law. The margin is no longer doing work; the price law is. That is why the
+deployment asks for a checkpoint at that age.
 
 ## The 5% check
 
 This section uses the base bar, without the margin. It is the conservative
-case.
+case, and it is the limit of the band: at a five-year anchor the weight is
+near zero, so the bar is the base bar.
 
 Let
 
@@ -224,16 +252,25 @@ the bar.
   a 3.5% margin. 6% is not safe. The claim is “5% passes the sampled bottom-law
   backtest,” not “5% is conservative.”
 * **The margin uses trusted data only.** The node measures it at the latest
-  trusted block and holds it during the wait. If that chain is a fork, the
-  margin tracks the fork. The first check is still the base bar. The node does
-  not use post-anchor data, because that would be circular.
+  trusted block and lets its weight fall with the age of that block. If that
+  chain is a fork, the margin tracks the fork. The first check is still the
+  base bar. The node does not use post-anchor data, because that would be
+  circular.
+* **The weight is fitted in-sample.** The 2.3-year constant comes from the same
+  history. Out of sample the recent era does not show the failure that the
+  weight fixes, so the gain is insurance, not a measured improvement. Every
+  decay between one and six years gives a clean table; only holding the
+  distance fails.
 * **The margin applies to 2014 and later.** Before 2014 the actual hashrate was
-  orders of magnitude below the price law. The distance is not a meaningful
-  margin there. A pre-2014 checkpoint should stop and require a manual block.
+  orders of magnitude below the price law, so the law is above the network and
+  the bar becomes a multiple of the honest work. Over the full history the
+  decayed bar has 241 denial moments and 153 moments below 5% of the actual.
+  Every one of them has a pre-2014 anchor. A pre-2014 checkpoint should stop and
+  require a manual block.
 * **The honest chain must stay available.** The rule is useful only while
-  $\Phi\le1$. The figure and the table do not extrapolate to five years. The
-  2024 observed 2.9-year endpoint is 0.42 under the bottom law and 1.12 under
-  the median.
+  $\Phi\le1$. The five-year row is in-sample and it rests on the price law, not
+  on an observation. The 2024 observed 2.9-year endpoint is 0.42 under the
+  bottom law and 1.12 under the median.
 * **The clock and the checkpoint header.** The node must check that the
   candidate's header at $t_0$ matches the spine. It must treat its clock as a
   trust input, because a backward clock skew lowers the bar.
@@ -253,7 +290,8 @@ the bar.
 5. Measure $d=H_{\text{actual}}/H_{\text{median}}$ and
    $r(\text{anchor})=H_{\text{est}}(\text{anchor})/
    H_{\text{actual}}(\text{anchor})$ at the anchor.
-6. Compute $\text{bar}(T)=d\,r(\text{anchor})\,\hat h(T)$ checkpoint blocks.
+6. Compute $\text{bar}(T)=d^{\omega(T)}\,r(\text{anchor})\,\hat h(T)$ checkpoint
+   blocks, with $\omega(T)=e^{-(T/2.3\,\text{y})^2}$.
 7. Check that the candidate's header at the anchor matches the trusted header.
    Compare its chainwork since the anchor, divided by $w(\text{anchor})$, with
    the bar.
@@ -282,7 +320,8 @@ stored samples only.
 |---|---|
 | `model.py` | spine, chainwork, power-law hashrate, estimated-work bar, $\Phi$ |
 | `refresh.py` | appends the latest samples; no refit |
-| `estimated_hashrate.py` | actual vs the two laws, and the 1-year margin |
+| `estimated_hashrate.py` | actual vs the two laws, and the band of margins |
+| `estimated_hashrate_decay.py` | the weight, the measured reversion, and $\Phi$ at each anchor age |
 | `margin_lookback.py` | the staleness table above |
 | `estimated_work_history.py` | $\Phi$ over history, worst anchor, median law |
 | `estimated_work_backtest.py` | the all-checkpoint scan |

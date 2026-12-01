@@ -9,8 +9,9 @@ the model and the scripts that produce the figures it uses.
 |---|---|---|
 | `model.py` | — | spine, chainwork, power-law hashrate, estimated-work bar, $\Phi$ |
 | `refresh.py` | updates `data/` | appends the latest header and price samples; no refit |
-| `estimated_hashrate.py` | `estimated_hashrate.png` | actual vs the two laws, plus the 1-year margin |
-| `margin_lookback.py` | table only | staleness tolerance for the median-distance margin |
+| `estimated_hashrate.py` | `estimated_hashrate.png` | actual vs the two laws, plus the band of margins from two weeks to three years |
+| `estimated_hashrate_decay.py` | `estimated_hashrate_decay.png` | the margin weight, the measured reversion, and $\Phi$ at each anchor age |
+| `margin_lookback.py` | table only | staleness tolerance for the decayed median-distance margin |
 | `estimated_work_history.py` | `estimated_work_history.png` | $\Phi$ over the whole history; selected anchors, worst anchor, median law |
 | `estimated_work_backtest.py` | — | all-checkpoint scan: min $\Phi$, network edge, median |
 | `cost_5pct.py` | `cost_5pct.png` | 5% attacker: energy cost + foregone profit |
@@ -33,16 +34,23 @@ r_0=\frac{H_{\text{est}}(t_0)}{H_{\text{actual}}(t_0)}.
 $$
 
 The **margin** scales the bottom law by the distance from the actual hashrate
-to the median law at the latest trusted block:
+to the median law at the latest trusted block.  The weight on that distance
+falls with the age of the block:
 
 $$
 d=\frac{H_{\text{actual}}}{H_{\text{median}}},
 \qquad
-\text{bar}(T)=\max\!\left(100,\ d\,r_0\,\hat h(T)\right).
+\omega(T)=e^{-(T/2.3\,\text{y})^2},
+\qquad
+\text{bar}(T)=\max\!\left(100,\ d^{\omega(T)}r_0\,\hat h(T)\right).
 $$
 
-The distance is one point at the anchor, not an average. `margin_lookback.py`
-prints the staleness table in `../README.md`.
+The distance is one point at the anchor, not an average. The gap between the
+actual and the median law mean-reverts, so a distance held at full weight is an
+estimate that the data no longer support. The weight is `model.margin_weight`.
+`margin_lookback.py` prints the staleness table in `../README.md`, and
+`estimated_hashrate_decay.py` draws the weight against the reversion that fixes
+its shape.
 
 `phi_est(t0,T)` is `bar / honest_work`: at most 1 for the honest chain, above
 `s` to keep an `s`-fork out.

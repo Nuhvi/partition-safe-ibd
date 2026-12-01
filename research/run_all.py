@@ -11,7 +11,8 @@ import sys
 
 import refresh
 
-MODULES = ("estimated_hashrate", "margin_lookback",
+MODULES = ("estimated_hashrate", "estimated_hashrate_decay",
+           "margin_lookback",
            "estimated_work_history", "estimated_work_backtest", "cost_5pct")
 
 

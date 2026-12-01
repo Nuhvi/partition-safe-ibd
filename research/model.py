@@ -30,6 +30,9 @@ YEAR = 31557600.0             # Julian year, seconds
 TARGET = 600.0                # seconds per block
 WORK = 2 ** 32                # hashes per unit difficulty per block
 MATURITY = 100               # minimum bar (checkpoint blocks)
+MARGIN_TAU = 2.3             # years; the anchor gap loses 1/e of its weight
+                             # at this age (fit to the measured mean
+                             # reversion of log(actual/median))
 
 # Price laws and the dbtc price -> difficulty conversion.
 PRICE_A_BOTTOM = -17.432
@@ -157,3 +160,13 @@ def phi_est_median(t0, T):
 def network_share_to_honest(s):
     """An s share of the network is s/(1-s) of honest work."""
     return s / (1.0 - s)
+
+
+def margin_weight(age):
+    """Weight kept on the anchor gap at this age: 1 now, 0 when stale.
+
+    The gap between the actual hashrate and the median law mean-reverts.  Its
+    slope against its own past is 0.83 at one year and 0.10 at three years, so
+    a weight of 1 holds an estimate that the data no longer support.
+    """
+    return math.exp(-((age / YEAR) / MARGIN_TAU) ** 2)

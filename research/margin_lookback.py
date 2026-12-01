@@ -1,24 +1,28 @@
 #!/usr/bin/env python3
-"""Staleness tolerance for the median-distance margin.
+"""Staleness tolerance for the decayed median-distance margin.
 
 For every moment in the last 10 years, take the latest trusted block X
 earlier and set
 
-    bar(t) = bottom(t) * [ actual(t-X) / median(t-X) ]
+    bar(t) = bottom(t) * [ actual(t-X) / median(t-X) ] ** w(t-X)
 
-The distance is one point at the anchor, not an average.  The table reports:
+    w(age) = exp[ -(age / 2.3 years)^2 ]
+
+The distance is one point at the anchor, not an average, and its weight falls
+with the age of that point.  The table reports:
   * min bar/actual: the worst moment for a 5% fork (below 0.0526 it passes);
   * max bar/actual: the worst moment for liveness (above 1 the bar exceeds
     the actual);
   * min/max Phi: the same two tests on the cumulative work from the anchor.
 
+Anchors before 2014 are skipped: the price law is not a lower bound there.
 The console output gives the staleness table in ../README.md.
 """
 import model as M
 
-GENESIS = M.GENESIS
 S5 = M.network_share_to_honest(0.05)
 LOOKBACK_YEAR = 10.0
+ANCHOR_FROM = 2014.0
 SPECS = (("2 weeks", 1), ("1 month", 2), ("3 months", 6), ("6 months", 12),
          ("1 year", 26), ("2 years", 52), ("3 years", 78), ("4 years", 104),
          ("5 years", 130))
@@ -47,10 +51,11 @@ def main():
     t, act, bot, med, dt = series()
     n = len(t)
     d = [act[k] / med[k] for k in range(n)]
-    t_start = M.BTC.t1 - LOOKBACK_YEAR * M.YEAR
+    t_moment = M.BTC.t1 - LOOKBACK_YEAR * M.YEAR
+    t_anchor = M.GENESIS + (ANCHOR_FROM - 2009) * M.YEAR
 
     print(f"moments in the last {LOOKBACK_YEAR:.0f} years; "
-          "anchor = the latest trusted block")
+          f"anchors from {ANCHOR_FROM:.0f}; weight exp[-(age/2.3 y)^2]")
     print(f"{'lookback':>9} {'minBar':>7} {'FPmom':>6} {'maxBar':>7} "
           f"{'FNmom':>6} {'minPhi':>7} {'safe%':>6} {'maxPhi':>7}")
     for label, shift in SPECS:
@@ -58,16 +63,19 @@ def main():
         fp = fn = 0
         ph_min, ph_max = 9.9, 0.0
         for j in range(n):
-            if t[j] < t_start or j < shift:
+            if t[j] < t_moment or j < shift:
                 continue
             i = j - shift
-            bar = bot[j] * d[i]
+            if t[i] < t_anchor:
+                continue
+            w = M.margin_weight(t[j] - t[i])
+            bar = bot[j] * d[i] ** w
             r = bar / act[j]
             rb_min = min(rb_min, r)
             rb_max = max(rb_max, r)
             fp += r <= S5
             fn += r >= 1.0
-            num = sum(bot[k] * d[i] * dt[k] for k in range(i, j))
+            num = sum(bot[k] * d[i] ** w * dt[k] for k in range(i, j))
             den = sum(act[k] * dt[k] for k in range(i, j))
             phi = num / den if den > 0 else 9.9
             ph_min = min(ph_min, phi)
