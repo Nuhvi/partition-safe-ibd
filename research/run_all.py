@@ -11,8 +11,8 @@ import sys
 
 import refresh
 
-MODULES = ("estimated_hashrate", "estimated_work_history",
-           "estimated_work_backtest", "cost_5pct")
+MODULES = ("estimated_hashrate", "margin_lookback",
+           "estimated_work_history", "estimated_work_backtest", "cost_5pct")
 
 
 def main(argv=None):
