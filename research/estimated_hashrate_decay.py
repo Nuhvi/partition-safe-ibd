@@ -18,6 +18,8 @@ and five years it climbs above 1 and the honest chain is denied, and it falls
 below the 5% line.  The decayed rule stays inside the corridor at every age.
 
 Anchors before 2014 are skipped: the fit is a backward extrapolation there.
+The envelope is evaluated at the moment, so the anchor period is complete;
+the live bar at the anchor uses the last completed period before it.
 
 Outputs figures/estimated_hashrate_decay.png.
 """

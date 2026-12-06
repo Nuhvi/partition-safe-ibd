@@ -20,23 +20,26 @@ work comparison and one depth.
 3. Estimate the work that the honest network should have done over $T$. This is
    the bar.
 4. Require the candidate tip to carry at least the bar since the anchor.
-5. Finalize the block at `tip - 100`. The 100 is `COINBASE_MATURITY`. The
-   finalized block is 100 blocks behind the tip that passes the bar, so a short
-   reorg can reach the tip and not the finalized block.
+5. Finalize the block at `max(mark, tip - 100)`. The 100 is
+   `COINBASE_MATURITY`. The target is behind the tip that passes the bar, so a
+   short reorg can reach the tip and not the finalized block. The `max` keeps
+   the mark from moving backwards when the tip is less than 100 blocks past it.
 6. Move the finality mark to the finalized block and make it the new anchor.
    Refuse a chain that does not contain the mark. Repeat.
 
-At $T=0$ the bar is zero. The 100-block depth is what prevents a zero-work
-finalization. The mark is monotone. A chain that does not contain the mark is
-refused, so the last 100 blocks can reorg and the rest cannot. The mark moves
-only when the target is above it.
+At $T=0$ the power-law term is zero, but the bar has a floor of 100 anchor
+blocks. That floor, not the 100-block depth, is what prevents a zero-work
+finalization: the node waits for 100 blocks of anchor work before it can
+finalize.
 
 The Rootstock rule also checks that the tip is recent, within one hour of the
 clock. That is a liveness check. It does not change the work argument.
 
 ## The bar
 
-The bar has two factors: the long-term trend and the current deviation.
+The bar combines the long-term trend with the current deviation. The two are
+algebraically linked (see below), but the split is a useful way to see the
+correction.
 
 ### The long-term trend
 
@@ -49,14 +52,15 @@ $$
 
 in EH/s, where $d$ is days since genesis. The fit is ordinary least squares in
 log-log space over 271 two-week periods; the residual spread is $0.21$ decades.
-The bottom law is the same line divided by $4.05$, which puts it on the lowest
-realised hashrate in the window, the first 2014 period:
+The bottom law is the same line divided by $4.05$, which sits about 16% below
+the lowest realised hashrate in the window, the first 2014 period:
 
 $$
 H_{\text{bottom}}(d)=10^{-30.793}d^{8.859}.
 $$
 
-The spine gives the actual hashrate at the anchor. Let
+The spine gives the actual hashrate at the anchor, measured over the last
+difficulty period that ended at or before it. Let
 
 $$
 r(\text{anchor})=\frac{H_{\text{bottom}}(\text{anchor})}
@@ -65,9 +69,10 @@ $$
 
 At the first sync the anchor is $t_0$, so $r(t_0)=r_0$.
 
-$\hat h(T)$ is the cumulative power-law work from the anchor, in checkpoint
-blocks. $r(\text{anchor})\,\hat h(T)$ is the absolute bottom-law work since the
-anchor.
+$\hat h(T)$ is the cumulative power-law work from the anchor, in target blocks
+at the anchor's hashrate. $r(\text{anchor})\,\hat h(T)$ is the bottom-law work
+since the anchor in those same units, so it can be compared with the
+candidate's work directly.
 
 ### The current deviation
 
@@ -77,7 +82,7 @@ law is $0.43/1.34/3.20$. A fixed $r(\text{anchor})$ captures the level at the
 anchor, but the level moves after it.
 
 The node measures the distance from the actual to the median at the latest
-trusted block:
+trusted block, using the same last completed difficulty period:
 
 $$
 d(\text{anchor})=\frac{H_{\text{actual}}(\text{anchor})}
@@ -95,6 +100,10 @@ $$
 The distance uses the **median** law, not the bottom law. The median is the
 center of the fit. The distance is one point at the anchor, not an average.
 
+Because $H_{\text{bottom}}=H_{\text{median}}/4.05$, $d$ and $r$ are the same
+observation: $d=1/(4.05\,r)$. The node needs one of them, not both; the
+two-factor form is a convenient reparameterisation.
+
 The distance ages. The slope of the log difference between the actual and the
 median law against its own past is $1.01$ at a quarter of a year, $0.89$ at one
 year, $0.59$ at two years, and $0.24$ at three. A distance held at full weight
@@ -103,22 +112,30 @@ falls: $1$ at the anchor, $0.26$ at three years, and $0.02$ at five years. The
 bar reverts to the bottom law. The node trusts the model when it can no longer
 trust the observation.
 
-The node has no data after the anchor, and post-anchor data would let the
-candidate set its own bar.
+The node cannot use the period that starts at the anchor: it is still open at
+the anchor, and reading it would let the candidate set its own bar. It uses the
+last completed period instead.
 
-The bar is the bottom law raised when the actual is above the median, and
-lowered when it is below. That is the correction.
+Relative to the base bar, the margin raises it when the actual is above the
+median and lowers it when the actual is below. That is the correction.
 
 ![estimated hashrate](research/figures/estimated_hashrate.png)
 
 The figure shows the actual hashrate, the two laws, and a band of bars. The
-band spans anchor ages from two weeks to three years. The two dashed edges are
-those ages, and the fill is every age between. Which edge is higher depends on
-where the network sits. When the actual is below the median law, the stale bar
-is the higher one, because the weight pulls it back toward the law. The band
-starts in 2011-12, where the first three-year anchor exists. Before 2014 the
-fit is a backward extrapolation and the law sits far above the network, so
-those anchors are outside the rule.
+band spans anchor ages from two weeks to three years. The two dashed lines are
+those ages; the fill is the true minimum and maximum over every age between,
+because the bar is not monotone in age. Which edge is higher depends on where
+the network sits. When the actual is below the median law, the stale bar is
+the higher one, because the weight pulls it back toward the law. The band
+starts in 2016-10, where the first three-year anchor after 2014 exists. Before
+2014 the fit is a backward extrapolation and the law sits far above the
+network, so those anchors are outside the rule.
+
+The three-year line at a given date uses the anchor three years before that
+date. Its value at 2024 therefore comes from the 2021 anchor (which was above
+the median law), not from the 2024 actual (which is below it). That is why the
+line can sit above the bottom law at 2024 and below it now; the weight is only
+$0.26$, so it stays close to the bottom law in both cases.
 
 ## The cost of staleness
 
@@ -145,15 +162,18 @@ before 2014.
 * **min / max $\Phi$**: the same two tests on the **cumulative** work from the
   anchor. This is the finality test. The moments are the per-period view.
 
-Every row is clean except the five-year row, where the bar rate rises above the
-actual at two moments: the honest chain waits there. No moment falls below
-$0.0526$ of the actual at any age. The weight removes the fork-side failure;
-the liveness side survives only at five years.
+Every row is clean except the five-year row, where the per-period bar rate
+rises above the actual at two moments. No moment falls below $0.0526$ of the
+actual at any age. The cumulative finality test stays below the honest limit
+(max $\Phi=0.577$ at five years), so the liveness side survives only as a
+per-period delay at five years. The weight removes the fork-side failure.
 
 The cost of a stale anchor is a weaker bound, not a broken rule. The largest
-network share kept out is 19.8% with a two-week anchor and 9.1% at two years,
-the worst age; it recovers to 11.3% at five years as the weight fades. The bar
-settles onto the bottom law, and the bottom law is the conservative level.
+network share kept out is 19.8% with a two-week anchor and about 9% at two
+years, the worst age; the causal gate is 8.94%. It recovers to 11.3% at five
+years as the weight fades. The bar settles onto the bottom law as the weight
+fades. That is the base bar: the worst case over the sample, not a pointwise
+floor, and it can sit above the actual in a low-hashrate regime.
 
 ![why the weight falls](research/figures/estimated_hashrate_decay.png)
 
@@ -167,8 +187,9 @@ blue band uses the weight and stays inside the corridor at every age.
 
 The deployed bar includes the margin, and the margin cuts both ways: it raises
 the bar when the actual hashrate is above the median and lowers it when the
-actual is below. So the gate is checked twice: with the margin (the deployed
-rule) and on the base bar (the margin removed, the conservative floor).
+actual is below. The gate is checked twice: with the margin (the deployed
+rule) and on the base bar (the margin removed). The base has the lower global
+minimum, but it is not a pointwise floor: the margin is lower at 66% of pairs.
 
 Let
 
@@ -176,8 +197,9 @@ $$
 \Phi(T)=\frac{\text{bar}(T)}{\text{honest work}(T)}.
 $$
 
-The honest chain finalizes if and only if $\Phi\le 1$. A fork with **network**
-share $s$ holds $s/(1-s)$ of the honest work, so it finalizes if and only if
+The honest chain finalizes if and only if $\Phi\le 1$ once the 100-block floor
+is met. A fork with **network** share $s$ holds $s/(1-s)$ of the honest work,
+so it finalizes if and only if
 
 $$
 \Phi\le \frac{s}{1-s}.
@@ -193,20 +215,22 @@ $$
 ![finality test over time](research/figures/finality_history.png)
 
 The figure shows $\Phi$ from the sampled checkpoints: solid with the margin,
-dotted on the base bar. The margin moves the bar between $0.23\times$ and
-$2.9\times$ on the sampled anchors. For the 2022 and 2024 anchors the actual is
-below the median, so the margin lowers the bar; for the 2018–20 anchors it
-raises it.
+dotted on the base bar. The margin moves the bar between $0.24\times$ and
+$2.83\times$ on the sampled anchors; it lowers the bar at 66% of the sampled
+(anchor, horizon) pairs. For the 2022 and 2024 anchors the actual is below the
+median, so the margin lowers the bar; for the 2018–20 anchors it raises it.
 
-The all-checkpoint scan covers 291 sampled 2016+ checkpoints. With the margin
-the minimum is $\Phi=0.0927$ at 2017.02, a 677-day-old anchor: 8.49% of the
-network is the largest share kept out. On the base bar the minimum is $0.0760$
-at 2018.53, so 7.06% is kept out; the base is the conservative floor. 5% is
-safe under both, with a 70% margin against the deployed rule. 8.4% is safe and
-**8.5% is not.** Under the median law the minimum is $0.308$.
+The all-checkpoint scan covers 291 sampled 2016+ checkpoints and uses the last
+completed difficulty period at each anchor. With the margin the minimum is
+$\Phi=0.0982$ at 2016.84, a 736-day-old anchor: 8.94% of the network is the
+largest share kept out. On the base bar the minimum is $0.0863$ at 2018.60, so
+7.94% is kept out. The base is the worst case *over the sample*, not a
+pointwise floor: the margin is below the base at 66% of pairs. 5% is safe under
+both, with a 79% margin against the deployed rule. 8.9% is safe and **9.0% is
+not.** Under the median law the minimum is $0.349$.
 
-The 5% result is in-sample. It is not an absolute “conservative” claim: 5% is
-the largest round share below the sampled 8.49% edge.
+The 5% result is in-sample. It is not an absolute “conservative” claim: the
+sampled edge is 8.94%, and 5% is the policy target below it.
 
 ## The cost of the gate
 
@@ -234,26 +258,28 @@ A 5% share of the network has two costs per year:
 
 The figure adds energy cost and foregone profit. Their sum is the rewards
 foregone. The estimate excludes capital cost. A 5% share is below the sampled
-edge, 8.49%, so this spend cannot create the bar. The cheapest attack that can
-is 1.70× this table: \$2.37B of energy, \$6.95B of rewards and \$4.59B of
-profit foregone over 2016–25. The table gives the cost of a 5% share, not the
-cost of the bar.
+edge, 8.94%, so this spend cannot create the bar. A share of 8.94% costs
+1.79× this table: \$2.50B of energy, \$7.33B of rewards and \$4.83B of profit
+foregone over 2016–25. That is the gross spend. A successful attack earns the
+fork rewards, so its net cost is the energy plus the risk of failure, not the
+full reward line. The table gives the cost of a 5% share, not the cost of the
+bar.
 
 ## Limits
 
 * **The estimate is in-sample and not exact.** The fit uses the same history as
-  the backtest. The bottom law is the security worst case (the lowest bar), not
-  a guarantee that the honest chain stays available. The median law already
-  gives $\Phi\approx2.65$ at the 2024 observed endpoint.
-* **The 5% base has room.** With the margin the sampled edge is 8.49% network;
-  on the base bar it is 7.06%. 5% has a 70% margin against the deployed rule.
-  8.4% is safe and 8.5% is not. The claim is “5% passes the sampled backtest,”
+  the backtest. The bottom law is the base bar; it is not a pointwise lower
+  bound, because the margin is below it when the actual is below the median.
+  The median law already gives $\Phi\approx2.55$ at the 2024 observed endpoint.
+* **The 5% base has room.** With the margin the sampled edge is 8.94% network;
+  on the base bar it is 7.94%. 5% has a 79% margin against the deployed rule.
+  8.9% is safe and 9.0% is not. The claim is “5% passes the sampled backtest,”
   not “5% is conservative.”
-* **The margin uses trusted data only.** The node measures it at the latest
-  trusted block and lets its weight fall with the age of that block. If that
-  chain is a fork, the margin tracks the fork. The first check is still the
-  base bar. The node does not use post-anchor data, because that would be
-  circular.
+* **The margin uses trusted data only.** The node measures it over the last
+  completed difficulty period at the latest trusted block and lets its weight
+  fall with the age of that block. If that chain is a fork, the margin tracks
+  the fork. The first check is still the base bar. The node does not use the
+  period that starts at the anchor, because that would be circular.
 * **The weight is fitted in-sample.** The 2.6-year constant comes from the same
   history. Out of sample the recent era does not show the failure that the
   weight fixes, so the gain is insurance, not a measured improvement. Every
@@ -265,15 +291,18 @@ cost of the bar.
   rises above the honest work at some moments and falls below 5% of the actual
   at others. A pre-2014 checkpoint should stop and require a manual block.
 * **The honest chain must stay available.** The rule is useful only while
-  $\Phi\le1$. The five-year row is in-sample and it rests on the fit, not on an
-  observation. The 2024 observed 2.9-year endpoint is 0.66 under the bottom law
-  and 2.65 under the median.
+  $\Phi\le1$ once the 100-block floor is met. The five-year row is in-sample and
+  it rests on the fit, not on an observation. The 2024 observed 2.9-year
+  endpoint is 0.63 under the bottom law and 2.55 under the median. At the
+  latest data the bottom law is 6% above the actual, so the fallback is a
+  liveness risk, not a conservative floor.
 * **The clock and the checkpoint header.** The node must check that the
   candidate's header at $t_0$ matches the spine. It must treat its clock as a
   trust input, because a backward clock skew lowers the bar.
-* **The finality mark and the fork gate.** The node must refuse a chain that
-  does not contain the mark. The mark is monotone; the last 100 blocks can
-  reorg and the rest cannot.
+* **The finality mark and the fork gate.** Set the mark to
+  $\max(\text{mark},\text{tip}-100)$ and refuse a chain that does not contain
+  it, so it cannot move backwards when the difficulty rises. The last 100
+  blocks can reorg and the rest cannot.
 * **No consensus change.** The bar is a local rule. Nodes must share the same
   spine and $r_0$ to agree.
 
@@ -281,19 +310,21 @@ cost of the bar.
 
 1. Ship a spine to $t_0$ (post-2014). This is the trust source.
 2. Ship $r_0$ (or the checkpoint hashrate) with the spine.
-3. Find the latest trusted block: the local tip if it is fresh, otherwise
-   $t_0$. This is the anchor.
+3. Start from the last finalized mark; if there is none, use $t_0$. This is
+   the anchor.
 4. Read $T=t_{\text{now}}-t_{\text{anchor}}$ from the clock.
 5. Measure $d=H_{\text{actual}}/H_{\text{median}}$ and
    $r(\text{anchor})=H_{\text{bottom}}(\text{anchor})/
-   H_{\text{actual}}(\text{anchor})$ at the anchor.
-6. Compute $\text{bar}(T)=d^{\omega(T)}\,r(\text{anchor})\,\hat h(T)$ checkpoint
-   blocks, with $\omega(T)=e^{-(T/2.6\,\text{y})^2}$.
+   H_{\text{actual}}(\text{anchor})$ over the last completed difficulty period
+   at the anchor.
+6. Compute $\text{bar}(T)=d^{\omega(T)}\,r(\text{anchor})\,\hat h(T)$ target
+   blocks at the anchor's hashrate, with $\omega(T)=e^{-(T/2.6\,\text{y})^2}$.
 7. Check that the candidate's header at the anchor matches the trusted header.
-   Compare its chainwork since the anchor, divided by $w(\text{anchor})$, with
-   the bar.
-8. If the work passes, advance the finality mark to `tip - 100`. Refuse a chain
-   that does not contain the mark.
+   Compare its chainwork since the anchor, divided by $A_0\cdot\text{TARGET}$,
+   with the bar.
+8. If the work passes, set the finality mark to
+   $\max(\text{mark},\text{tip}-100)$. Refuse a chain that does not contain the
+   mark.
 9. Check that the tip's time is within one hour of the clock. This is a
    liveness check.
 

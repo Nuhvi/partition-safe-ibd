@@ -9,7 +9,10 @@ earlier and set
     w(age) = exp[ -(age / 2.6 years)^2 ]
 
 The distance is one point at the anchor, not an average, and its weight falls
-with the age of that point.  The table reports:
+with the age of that point.  The table is evaluated at the moment, so the
+anchor period's hashrate is already known; the live rule at the anchor uses
+the last completed period before it (`model.anchor_hashrate`).  The table
+reports:
   * min bar/actual: the worst moment for a 5% fork (below 0.0526 it passes);
   * max bar/actual: the worst moment for liveness (above 1 the bar exceeds
     the actual);

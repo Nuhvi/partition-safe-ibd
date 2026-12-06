@@ -3,7 +3,9 @@
 
 The margin is the anchor distance raised to the age weight.  It raises the
 bar when the actual is above the median and lowers it when the actual is
-below, so the scan reports both: the deployed rule and the base bar.
+below, so the scan reports both: the deployed rule and the base bar.  The
+anchor distance and the work normaliser both use the last completed period,
+so the scan is causal.
 """
 import model as M
 
@@ -15,16 +17,16 @@ def year_of(t):
 
 
 def phi(t0, T, margin):
-    d = M.actual_hashrate(t0) / M.law_median(t0)
+    d = M.anchor_hashrate(t0) / M.law_median(t0)
     w = M.margin_weight(T) if margin else 0.0
     bar = max(M.MATURITY, d ** w * M.anchor_r0(t0) * M.law_bar(t0, T))
-    h = M.BTC.work(t0, t0 + T) / M.BTC.w(t0)
+    h = M.anchor_work(t0, t0 + T)
     return bar / h if h > 0 else 9.9
 
 
 def phi_median(t0, T):
     bar = max(M.MATURITY, M.anchor_r0_median(t0) * M.law_bar(t0, T))
-    h = M.BTC.work(t0, t0 + T) / M.BTC.w(t0)
+    h = M.anchor_work(t0, t0 + T)
     return bar / h if h > 0 else 9.9
 
 

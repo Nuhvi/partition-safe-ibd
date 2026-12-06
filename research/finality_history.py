@@ -4,6 +4,8 @@
 Phi is the bar divided by the honest work.  The bar is the bottom law times
 the anchor distance raised to the age weight, so the margin raises the bar
 when the actual is above the median and lowers it when the actual is below.
+The distance uses the last completed period, so a node at the anchor can
+measure it without reading the candidate's post-anchor headers.
 For each sampled checkpoint the solid line is the rule with the margin; the
 dotted line is the base bar without it.
 
@@ -36,10 +38,10 @@ def year_of(t):
 
 def phi(t0, T, margin):
     """Bar / honest work from anchor t0 over T; margin on or off."""
-    d = M.actual_hashrate(t0) / M.law_median(t0)
+    d = M.anchor_hashrate(t0) / M.law_median(t0)
     w = M.margin_weight(T) if margin else 0.0
     bar = max(M.MATURITY, d ** w * M.anchor_r0(t0) * M.law_bar(t0, T))
-    h = M.BTC.work(t0, t0 + T) / M.BTC.w(t0)
+    h = M.anchor_work(t0, t0 + T)
     return bar / h if h > 0 else 9.9
 
 
