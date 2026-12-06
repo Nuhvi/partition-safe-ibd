@@ -12,7 +12,7 @@ the model and the scripts that produce the figures it uses.
 | `estimated_hashrate.py` | `estimated_hashrate.png` | actual vs the two laws, plus the band of margins from two weeks to three years |
 | `estimated_hashrate_decay.py` | `estimated_hashrate_decay.png` | the margin weight, the measured reversion, and $\Phi$ at each anchor age |
 | `margin_lookback.py` | table only | staleness table for the decayed median-distance margin |
-| `estimated_work_history.py` | `estimated_work_history.png` | $\Phi$ over the whole history; selected anchors, worst anchor, median law |
+| `finality_history.py` | `finality_history.png` | $\Phi$ over history, with and without the anchor margin |
 | `estimated_work_backtest.py` | — | all-checkpoint scan: min $\Phi$, network edge, median |
 | `cost_5pct.py` | `cost_5pct.png` | 5% attacker: energy cost + foregone profit |
 | `run_all.py` | — | refreshes the data, then runs the scripts |

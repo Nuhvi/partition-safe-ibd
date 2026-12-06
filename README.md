@@ -150,10 +150,10 @@ actual at two moments: the honest chain waits there. No moment falls below
 $0.0526$ of the actual at any age. The weight removes the fork-side failure;
 the liveness side survives only at five years.
 
-The cost of a stale anchor is a weaker bound, not a broken rule. The worst
-network share that the bar keeps out falls from 19.8% at two weeks to 11.3% at
-five years. The bar settles onto the bottom law, and the bottom law is the
-conservative level.
+The cost of a stale anchor is a weaker bound, not a broken rule. The largest
+network share kept out is 19.8% with a two-week anchor and 9.1% at two years,
+the worst age; it recovers to 11.3% at five years as the weight fades. The bar
+settles onto the bottom law, and the bottom law is the conservative level.
 
 ![why the weight falls](research/figures/estimated_hashrate_decay.png)
 
@@ -163,11 +163,12 @@ work, worst case at each anchor age. The grey band holds the distance at full
 weight. Its low edge falls to $0.035$ at five years, under the 5% line. The
 blue band uses the weight and stays inside the corridor at every age.
 
-## The 5% check
+## The fork gate
 
-This section uses the base bar, without the margin. It is the conservative
-case, and it is the limit of the band: at a five-year anchor the weight is
-near zero, so the bar is the base bar.
+The deployed bar includes the margin, and the margin cuts both ways: it raises
+the bar when the actual hashrate is above the median and lowers it when the
+actual is below. So the gate is checked twice: with the margin (the deployed
+rule) and on the base bar (the margin removed, the conservative floor).
 
 Let
 
@@ -189,26 +190,27 @@ $$
 0.0526<\Phi\le 1.
 $$
 
-The figure shows the base rule over the 2016+ checkpoints. It uses the worst
-sampled anchor and the median-law version.
+![finality test over time](research/figures/finality_history.png)
 
-![estimated-work history](research/figures/estimated_work_history.png)
+The figure shows $\Phi$ from the sampled checkpoints: solid with the margin,
+dotted on the base bar. The margin moves the bar between $0.23\times$ and
+$2.9\times$ on the sampled anchors. For the 2022 and 2024 anchors the actual is
+below the median, so the margin lowers the bar; for the 2018–20 anchors it
+raises it.
 
-The all-checkpoint scan covers 291 sampled 2016+ checkpoints. Under the bottom
-law the minimum is $\Phi=0.0760$ at 2018.53. The maximum safe **network** share
-is 7.06%. 5% is safe with a 41% margin, 7% with a 0.9% margin, and **7.1% is
-not safe.** The 2016–20 bottom-law anchors have $\Phi$ below the 10% line.
-Under the median law the minimum is $\Phi=0.308$, so 10% is safe at the worst
-anchor. The 2024 anchor's observed 2.9-year endpoint is $\Phi\approx2.65$, above
-the honest limit.
+The all-checkpoint scan covers 291 sampled 2016+ checkpoints. With the margin
+the minimum is $\Phi=0.0927$ at 2017.02, a 677-day-old anchor: 8.49% of the
+network is the largest share kept out. On the base bar the minimum is $0.0760$
+at 2018.53, so 7.06% is kept out; the base is the conservative floor. 5% is
+safe under both, with a 70% margin against the deployed rule. 8.4% is safe and
+**8.5% is not.** Under the median law the minimum is $0.308$.
 
-The 5% result is bottom-law and in-sample. It is not an absolute
-“conservative” claim: 5% is simply the largest round network share below the
-sampled 7.06% limit.
+The 5% result is in-sample. It is not an absolute “conservative” claim: 5% is
+the largest round share below the sampled 8.49% edge.
 
-## The cost of 5%
+## The cost of the gate
 
-A 5% attacker is a 5% share of the network. It has two costs per year:
+A 5% share of the network has two costs per year:
 
 * **energy cost** — 5% of the network's energy at 25 J/TH and \$0.05/kWh;
 * **opportunity cost** — the block rewards it gives up when it does not mine
@@ -231,9 +233,11 @@ A 5% attacker is a 5% share of the network. It has two costs per year:
 | **2016–25** | **\$1.40B** | **\$4.10B** | **\$2.70B** |
 
 The figure adds energy cost and foregone profit. Their sum is the rewards
-foregone. The estimate excludes capital cost. The 5% share is below the bar, so
-this spend cannot create the bar. The table gives the cost of the 5% share, not
-the bar.
+foregone. The estimate excludes capital cost. A 5% share is below the sampled
+edge, 8.49%, so this spend cannot create the bar. The cheapest attack that can
+is 1.70× this table: \$2.37B of energy, \$6.95B of rewards and \$4.59B of
+profit foregone over 2016–25. The table gives the cost of a 5% share, not the
+cost of the bar.
 
 ## Limits
 
@@ -241,9 +245,10 @@ the bar.
   the backtest. The bottom law is the security worst case (the lowest bar), not
   a guarantee that the honest chain stays available. The median law already
   gives $\Phi\approx2.65$ at the 2024 observed endpoint.
-* **The 5% base has room.** The sampled limit is 7.06% network. 5% has a 41%
-  margin; 7% has a 0.9% margin. 7.1% is not safe. The claim is “5% passes the
-  sampled bottom-law backtest,” not “5% is conservative.”
+* **The 5% base has room.** With the margin the sampled edge is 8.49% network;
+  on the base bar it is 7.06%. 5% has a 70% margin against the deployed rule.
+  8.4% is safe and 8.5% is not. The claim is “5% passes the sampled backtest,”
+  not “5% is conservative.”
 * **The margin uses trusted data only.** The node measures it at the latest
   trusted block and lets its weight fall with the age of that block. If that
   chain is a fork, the margin tracks the fork. The first check is still the
@@ -313,7 +318,7 @@ stored samples only.
 | `estimated_hashrate.py` | actual vs the two laws, and the band of margins |
 | `estimated_hashrate_decay.py` | the weight, the measured reversion, and $\Phi$ at each anchor age |
 | `margin_lookback.py` | the staleness table above |
-| `estimated_work_history.py` | $\Phi$ over history, worst anchor, median law |
+| `finality_history.py` | $\Phi$ over history with and without the margin |
 | `estimated_work_backtest.py` | the all-checkpoint scan |
 | `cost_5pct.py` | the 5% cost figure |
 | `run_all.py` | refreshes the data, then runs the scripts |
