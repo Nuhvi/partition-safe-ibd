@@ -5,20 +5,17 @@ The bar is the bottom law times the actual/median distance at the anchor,
 raised to a weight that falls with the age of the anchor:
 
     bar(t) = bottom(t) * [ actual(t-X) / median(t-X) ] ** w(X)
-    w(X)   = exp[ -(X / 2.3 years)^2 ]
+    w(X)   = exp[ -(X / 2.6 years)^2 ]
 
 The weight is 1 at zero age, so a fresh anchor gives the old bar.  As the
 anchor ages the bar reverts to the bottom law, because the gap between the
 actual and the median law mean-reverts.
 
-The figure draws the two-week age as one edge and the three-year age as the
-other, and fills the band between them.  Every checkpoint age in that range
-gives a bar inside the band.  The band starts where a three-year anchor
-exists, so the left edge is a data limit, not a policy.
-
-The band is drawn back to the first usable anchor, which is before 2014.
-Those early anchors are outside the rule: the price law is not a lower bound
-there, so the band sits on the actual instead of below it.
+The figure draws the two-week and three-year ages as edges and fills the area
+between them.  The band starts where a three-year anchor exists (2011-12), so
+the left edge is a data limit, not a policy.  The margin is only defined for
+2014+ anchors, so the early part of the band is context: before 2014 the fit is
+a backward extrapolation.
 
 Outputs figures/estimated_hashrate.png.
 """
@@ -65,9 +62,8 @@ def periods():
         mid = (t0 + t1) / 2.0
         out.append((mid,
                     nb * M.BTC.d[j] * M.WORK / dt / 1e18,
-                    M.estimated_hashrate(mid),
-                    M.estimated_hashrate(mid, M.PRICE_A_MEDIAN,
-                                         M.PRICE_N_MEDIAN)))
+                    M.law_bottom(mid),
+                    M.law_median(mid)))
     return out
 
 
@@ -90,9 +86,8 @@ def edge(p, shift, n):
 
 def table():
     ts = rows_since(2016)
-    rb = [M.estimated_hashrate(t) / M.actual_hashrate(t) for t in ts]
-    rm = [M.estimated_hashrate(t, M.PRICE_A_MEDIAN, M.PRICE_N_MEDIAN) /
-          M.actual_hashrate(t) for t in ts]
+    rb = [M.law_bottom(t) / M.actual_hashrate(t) for t in ts]
+    rm = [M.law_median(t) / M.actual_hashrate(t) for t in ts]
     print("H_est/H_actual, 2016+  bottom %.2f/%.2f/%.2f  median %.2f/%.2f/%.2f"
           % (q(rb, .05), q(rb, .5), q(rb, .95),
              q(rm, .05), q(rm, .5), q(rm, .95)))
@@ -118,8 +113,8 @@ def latest():
     """Print the newest spine sample; it can be a partial period."""
     t = M.BTC.t1
     a = M.actual_hashrate(t)
-    b = M.estimated_hashrate(t)
-    m = M.estimated_hashrate(t, M.PRICE_A_MEDIAN, M.PRICE_N_MEDIAN)
+    b = M.law_bottom(t)
+    m = M.law_median(t)
     part = " (partial period)" if M.BTC.rows[-1][0] % 2016 else ""
     day = datetime.datetime.fromtimestamp(t, datetime.UTC)
     print("latest %s%s: actual %.0f EH/s, bottom %.0f (%.2fx), "
@@ -143,7 +138,7 @@ def fig():
 
     ceil = edge(p, FRESH[1], n)
     floor = edge(p, STALE[1], n)
-    # the band needs a stale anchor, so both edges start where the band starts
+    # The band needs a stale anchor, so both edges start where it starts.
     begin = int(np.argmax(~np.isnan(floor)))
     ceil[:begin] = np.nan
 
@@ -152,20 +147,20 @@ def fig():
 
     band = ax.fill_between(xs, floor, ceil, color="#50569d", alpha=0.24,
                            lw=0, zorder=2,
-                           label="bar band, every anchor age in between")
+                           label="bar band, anchors two weeks to three years")
     h_act, = ax.plot(xs, act, color=INK, lw=1.0, zorder=7,
                      label=f"actual hashrate (spine, to {cut})")
     h_ceil, = ax.plot(xs, ceil, color=BLUE, lw=0.9, ls=(0, (4, 2)), zorder=5,
-                      label=f"bar, {FRESH[0]} anchor "
+                      label=f"bar, anchor {FRESH[0]} earlier "
                             f"(weight {M.margin_weight(FRESH[1] * PERIOD):.2f})")
     h_floor, = ax.plot(xs, floor, color=PURPLE, lw=0.9, ls=(0, (4, 2)),
                        zorder=5,
-                       label=f"bar, {STALE[0]} anchor "
+                       label=f"bar, anchor {STALE[0]} earlier "
                              f"(weight {M.margin_weight(STALE[1] * PERIOD):.2f})")
     h_bot, = ax.plot(xs, bot, color=GREEN, lw=0.8, ls="--", zorder=6,
-                     label="power law, bottom")
+                     label="hashrate law, bottom")
     h_med, = ax.plot(xs, med, color=ORANGE, lw=0.8, ls="-.", zorder=6,
-                     label="power law, median")
+                     label="hashrate law, median")
 
     ax.set_xlim(xs[0], xs[-1])
     ax.set_yscale("log")
@@ -182,7 +177,7 @@ def fig():
 
     cut_2014 = M.GENESIS + (ANCHOR_FROM - 2009) * M.YEAR
     scope = M.BTC.t1 - 10 * M.YEAR
-    lo, hi = 9.9, 0.0
+    bar_lo, bar_hi = 9.9, 0.0
     for _label, shift in WINDOWS:
         if shift > STALE[1]:
             continue
@@ -190,12 +185,12 @@ def fig():
         mask = (~np.isnan(b)) & (times >= scope) & \
             (times - shift * PERIOD >= cut_2014)
         r = (b / act)[mask]
-        lo, hi = min(lo, r.min()), max(hi, r.max())
+        bar_lo, bar_hi = min(bar_lo, r.min()), max(bar_hi, r.max())
     ax.text(0.985, 0.035,
             f"band starts {xs[begin]:%Y-%m}, the first three-year anchor\n"
             f"2014+ anchors, ages two weeks to three years:\n"
-            f"bar runs {lo:.2f} to {hi:.2f} of the actual, the 5% line is "
-            f"{S5:.3f}",
+            f"bar runs {bar_lo:.2f} to {bar_hi:.2f} of the actual, the 5% line "
+            f"is {S5:.3f}",
             transform=ax.transAxes, va="bottom", ha="right", fontsize=7.4,
             bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="0.7",
                       alpha=0.92))

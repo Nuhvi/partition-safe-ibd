@@ -3,19 +3,20 @@
 
 The node ships a trusted header spine up to a checkpoint t0.  It finalises a
 candidate only when the candidate proves enough work since t0.  The bar here is
-the *estimated-work bar*: the power-law hashrate path, converted to
-cumulative work, normalised to the actual hashrate at t0.
+the *estimated-work bar*: a power law fitted to the hashrate path, converted to
+cumulative work, normalised to the actual hashrate at t0.  The actual hashrate
+is measured over the last completed difficulty period, so the bar is causal.
 
-    P(d)  = 10^(A + N log10 d)          bottom price law (d = days since genesis)
-    H_est(t) = D0 (P/P0)^(1/b) 2^32/600  dbtc conversion, b = 0.673473
-    r0    = H_est(t0) / H_actual(t0)
-    bar(T) = r0 * price_bar(t0, T)       checkpoint blocks
+    H(d)  = 10^(A + N log10 d)          hashrate laws, d = days since genesis
+    H_bot = H_med / 4.05                 bottom = median / 4.05, below the low
+    r0    = H_bot(t0) / H_actual(t0)
+    bar(T) = r0 * law_bar(t0, T)         target blocks at the anchor hashrate
     Phi(T) = bar(T) / honest_work(T)     honest finalises iff Phi <= 1;
                                           an s-fork is kept out iff Phi > s.
 
-All work is in hashes; `price_bar` is in checkpoint blocks (divided by w0), so
-the 2^32 factors cancel.  The rule is deliberately evaluated with the bottom
-law, the conservative price level.
+All work is in hashes; `law_bar` and the candidate work are both divided by
+A0*TARGET, so the 2^32 factors cancel.  The rule is evaluated with the bottom
+law, the base level.
 """
 import json
 import math
@@ -29,21 +30,19 @@ GENESIS = 1231006505          # 2009-01-03 18:15:05 UTC
 YEAR = 31557600.0             # Julian year, seconds
 TARGET = 600.0                # seconds per block
 WORK = 2 ** 32                # hashes per unit difficulty per block
-MATURITY = 100               # minimum bar (checkpoint blocks)
-MARGIN_TAU = 2.3             # years; the anchor gap loses 1/e of its weight
+MATURITY = 100               # minimum bar (target blocks at the anchor)
+MARGIN_TAU = 2.6             # years; the anchor gap loses 1/e of its weight
                              # at this age (fit to the measured mean
                              # reversion of log(actual/median))
 
-# Price laws and the dbtc price -> difficulty conversion.
-PRICE_A_BOTTOM = -17.432
-PRICE_N_BOTTOM = 5.834
-PRICE_A_MEDIAN = -17.016
-PRICE_N_MEDIAN = 5.8
-DBTC_D0 = 54621616002.15709
-DBTC_P0 = 455.91017420322737
-DBTC_B = 0.6734733015588255
-PRICE_P = PRICE_N_BOTTOM / DBTC_B
-PRICE_P_MED = PRICE_N_MEDIAN / DBTC_B
+# Hashrate power law, EH/s, OLS on the spine over the 2014-2024 difficulty
+# periods (log10 H = A + N log10 d, d in days since genesis).  The bottom law is
+# the same line divided by HASH_BOTTOM_DIV, which sits about 16% below the
+# lowest realised hashrate in that window (the first 2014 period).
+HASH_A = -30.185
+HASH_N = 8.859
+HASH_BOTTOM_DIV = 4.05
+HASH_P = HASH_N
 
 
 def load(chain):
@@ -100,16 +99,17 @@ class Chain:
 BTC = Chain("BTC")
 
 
-def price_law(t, a=PRICE_A_BOTTOM, n=PRICE_N_BOTTOM):
-    """Bottom (or median) price law, USD/BTC."""
+def law_median(t):
+    """Median hashrate law, EH/s: the 2014-2024 power law."""
     d = (t - GENESIS) / 86400.0
-    return 10 ** (a + n * math.log10(d)) if d > 0 else 0.0
+    return 10 ** (HASH_A + HASH_N * math.log10(d)) if d > 0 else 0.0
 
 
-def estimated_hashrate(t, a=PRICE_A_BOTTOM, n=PRICE_N_BOTTOM):
-    """Power-law hashrate, EH/s."""
-    d = DBTC_D0 * (price_law(t, a, n) / DBTC_P0) ** (1.0 / DBTC_B)
-    return d * WORK / TARGET / 1e18
+def law_bottom(t):
+    """Bottom hashrate law, EH/s: the median divided by 4.05."""
+    d = (t - GENESIS) / 86400.0
+    a = HASH_A - math.log10(HASH_BOTTOM_DIV)
+    return 10 ** (a + HASH_N * math.log10(d)) if d > 0 else 0.0
 
 
 def actual_hashrate(t):
@@ -120,17 +120,52 @@ def actual_hashrate(t):
     return dh * BTC.d[i] * WORK / dt / 1e18
 
 
+def anchor_hashrate(t):
+    """Realised hashrate over the last completed period at or before t, EH/s.
+
+    The period containing t is still open at t, so a node at t cannot measure
+    it.  The previous completed period is the latest one it can know without
+    reading the candidate's own post-anchor headers.  For t on a period
+    boundary this is the period that ends at t; for t inside a period it is
+    the period before the current one.
+    """
+    i = bisect_right(BTC.t, t) - 2
+    i = min(max(i, 0), BTC.np - 1)
+    # The last row can be a provisional tip; its period is not complete.
+    if i == BTC.np - 1 and BTC.rows[-1][0] % 2016:
+        i -= 1
+    dt = BTC.t[i + 1] - BTC.t[i]
+    dh = BTC.h[i + 1] - BTC.h[i]
+    return dh * BTC.d[i] * WORK / dt / 1e18
+
+
 def anchor_r0(t0):
     """Bottom-law estimated hashrate / realised hashrate at the checkpoint."""
-    return estimated_hashrate(t0) / actual_hashrate(t0)
+    return law_bottom(t0) / anchor_hashrate(t0)
 
 
 def anchor_r0_median(t0):
-    return estimated_hashrate(t0, PRICE_A_MEDIAN, PRICE_N_MEDIAN) / actual_hashrate(t0)
+    return law_median(t0) / anchor_hashrate(t0)
 
 
-def price_bar(t0, T, p=PRICE_P):
-    """Cumulative power-law work since t0, in checkpoint blocks."""
+def anchor_work(t0, t1):
+    """Realised chainwork over [t0, t1] in target blocks at the anchor.
+
+    One unit is A0*TARGET hashes, where A0 is the anchor hashrate.  The bar
+    r0*law_bar is in the same units, so the two can be compared directly.
+    """
+    a0 = anchor_hashrate(t0)
+    if a0 <= 0:
+        return 0.0
+    return BTC.work(t0, t1) / (a0 * 1e18 * TARGET)
+
+
+def law_bar(t0, T, p=HASH_P):
+    """Cumulative power-law work since t0, in target blocks at the anchor.
+
+    `p` is the law's exponent on time; the amplitude cancels because r0
+    carries it.
+    """
     a0 = BTC.x(t0)
     x = T / (YEAR * a0)
     return a0 * YEAR / (TARGET * (p + 1.0)) * \
@@ -139,21 +174,21 @@ def price_bar(t0, T, p=PRICE_P):
 
 def est_work_bar(t0, T):
     """The estimated-work bar: max(MATURITY, r0 * cumulative power-law work)."""
-    return max(MATURITY, anchor_r0(t0) * price_bar(t0, T))
+    return max(MATURITY, anchor_r0(t0) * law_bar(t0, T))
 
 
 def est_work_bar_median(t0, T):
-    return max(MATURITY, anchor_r0_median(t0) * price_bar(t0, T, PRICE_P_MED))
+    return max(MATURITY, anchor_r0_median(t0) * law_bar(t0, T))
 
 
 def phi_est(t0, T):
     """Estimated-work bar / honest work.  <=1 live, >s keeps an s-fork out."""
-    h = BTC.work(t0, t0 + T) / BTC.w(t0)
+    h = anchor_work(t0, t0 + T)
     return est_work_bar(t0, T) / h if h > 0 else float("inf")
 
 
 def phi_est_median(t0, T):
-    h = BTC.work(t0, t0 + T) / BTC.w(t0)
+    h = anchor_work(t0, t0 + T)
     return est_work_bar_median(t0, T) / h if h > 0 else float("inf")
 
 

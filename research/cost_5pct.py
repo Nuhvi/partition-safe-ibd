@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""5% attacker: energy cost vs block rewards foregone.
+"""Cost of a 5% network share: energy vs block rewards foregone.
 
 Assumptions: 25 J/TH and $0.05/kWh, capex excluded.  The 5% share of the
 network's annual energy is the work cost; the 5% share of annual block rewards
-is the opportunity cost.  The difference is the profit foregone.  The bar
-requires more than 5% of network work, so this 5% spend cannot create it.
+is the opportunity cost.  The difference is the profit foregone.  The sampled
+bar needs 8.94% of the network, so a 5% spend cannot create it; a share of
+8.94% costs 1.79x this table.
 """
 import bisect
 import json
@@ -87,8 +88,8 @@ def fig():
     ax.set_ylim(0, 0.9)
     ax.set_xlabel("checkpoint year")
     ax.set_ylabel("USD billions/year")
-    ax.set_title("5% attacker: energy cost + foregone profit = rewards foregone; "
-                 "the bar needs >5% of network work")
+    ax.set_title("5% network share: energy cost + foregone profit = rewards "
+                 "foregone; the sampled bar needs 8.9%")
     ax.legend(fontsize=8, loc="upper left")
     ax.grid(alpha=0.25, axis="y")
     figs.save(fig, "cost_5pct.png")

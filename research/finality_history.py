@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Phi over the whole history from selected checkpoints.
+"""The finality test over time, with and without the margin.
 
-The network-share lines are honest-work lines:
-    s network -> s/(1-s) of honest work.
-So 5% network = 0.0526 and 10% network = 0.1111 on this axis.
+Phi is the bar divided by the honest work.  The bar is the bottom law times
+the anchor distance raised to the age weight, so the margin raises the bar
+when the actual is above the median and lowers it when the actual is below.
+The distance uses the last completed period, so a node at the anchor can
+measure it without reading the candidate's post-anchor headers.
+For each sampled checkpoint the solid line is the rule with the margin; the
+dotted line is the base bar without it.
 
-The thin dark line is the worst of all sampled 2016+ checkpoints; the dashed
-line is the median-law version of that worst anchor.
+The 5% line is 0.0526, the 10% line 0.1111.
 
-Outputs figures/estimated_work_history.png.
+Outputs figures/finality_history.png.
 """
 import math
 
@@ -33,7 +36,16 @@ def year_of(t):
     return 2009 + M.BTC.x(t)
 
 
-def scan(phi=M.phi_est):
+def phi(t0, T, margin):
+    """Bar / honest work from anchor t0 over T; margin on or off."""
+    d = M.anchor_hashrate(t0) / M.law_median(t0)
+    w = M.margin_weight(T) if margin else 0.0
+    bar = max(M.MATURITY, d ** w * M.anchor_r0(t0) * M.law_bar(t0, T))
+    h = M.anchor_work(t0, t0 + T)
+    return bar / h if h > 0 else 9.9
+
+
+def scan(margin):
     """Worst Phi, its anchor and T, and the number of sampled anchors."""
     best = (float("inf"), None, None)
     n = 0
@@ -44,18 +56,17 @@ def scan(phi=M.phi_est):
         n += 1
         for k in range(1, 80):
             T = (NOW - t0) * k / 80
-            p = phi(t0, T)
+            p = phi(t0, T, margin)
             if p < best[0]:
                 best = (p, t0, T)
     return best + (n,)
 
 
 def fig():
-    worst, wt0, wT, n = scan()
-    med_min, _, _, _ = scan(M.phi_est_median)
-    t24 = anchor(2024)
-    phi24 = M.phi_est_median(t24, NOW - t24)
+    worst, wt0, wT, n = scan(True)
+    base_min, bt0, bT, _ = scan(False)
     edge = worst / (1.0 + worst)
+    edge_b = base_min / (1.0 + base_min)
 
     fig, ax = figs.plt.subplots(figsize=(12.5, 5.2))
     ax.fill_between([year_of(t) for t in M.BTC.t], H5, 1.0,
@@ -69,21 +80,18 @@ def fig():
         t0 = anchor(yr)
         Ts = [k * (NOW - t0) / 240 for k in range(1, 241)]
         xs = [year_of(t0 + T) for T in Ts]
-        ys = [M.phi_est(t0, T) for T in Ts]
-        ax.plot(xs, ys, color=c, lw=1.7, zorder=3, label=str(yr))
+        ax.plot(xs, [phi(t0, T, True) for T in Ts], color=c, lw=1.5, zorder=3,
+                label=str(yr))
+        ax.plot(xs, [phi(t0, T, False) for T in Ts], color=c, lw=0.7,
+                ls=":", zorder=2)
 
-    # worst sampled anchor
     Ts = [k * (NOW - wt0) / 240 for k in range(1, 241)]
-    ax.plot([year_of(wt0 + T) for T in Ts],
-            [M.phi_est(wt0, T) for T in Ts],
-            color=INK, lw=2.0, zorder=4,
+    xs = [year_of(wt0 + T) for T in Ts]
+    ax.plot(xs, [phi(wt0, T, True) for T in Ts], color=INK, lw=2.0, zorder=4,
             label=f"worst anchor {year_of(wt0):.2f}")
+    ax.plot(xs, [phi(wt0, T, False) for T in Ts], color=INK, lw=0.8, ls=":",
+            zorder=2)
     ax.plot([year_of(wt0 + wT)], [worst], "o", color=INK, ms=5, zorder=6)
-    # median-law version of the same anchor
-    ax.plot([year_of(wt0 + T) for T in Ts],
-            [M.phi_est_median(wt0, T) for T in Ts],
-            color=INK, lw=1.0, ls="--", zorder=2,
-            label="median law (worst anchor)")
 
     ax.set_yscale("log")
     ax.set_ylim(0.03, 3)
@@ -92,29 +100,24 @@ def fig():
     ax.set_xlim(2010, math.ceil(year_of(NOW)))
     ax.set_xlabel("year")
     ax.set_ylabel("Phi = bar / honest work")
-    ax.set_title("Phi over time: 5% network is safe; 10% network is not in "
-                 "2016-20\nbottom law; worst of "
-                 f"{n} sampled checkpoints: {year_of(wt0):.2f}, "
-                 f"Phi={worst:.4f} (max network {100*edge:.2f}%); "
-                 "5% line = 5.26% of honest work, 10% line = 11.11%")
+    ax.set_title("the finality test over time: solid = with margin, "
+                 "dotted = base bar (same anchor)")
     ax.legend(fontsize=7.5, loc="upper right", ncol=2)
     ax.grid(alpha=0.25)
-    note = " (above the honest limit)" if phi24 > 1.0 else ""
     ax.text(0.01, 0.03,
-            f"all {n} sampled 2016+ checkpoints: min Phi = {worst:.4f} "
-            f"({year_of(wt0):.2f})\n"
-            f"max network edge = {100*edge:.2f}%; 5% line = 0.0526 "
-            f"({100*(edge/0.05 - 1):.1f}% margin)\n"
-            f"median law: min Phi = {med_min:.3f}; "
-            f"2024 anchor now = {phi24:.2f}{note}",
+            f"margin: min Phi = {worst:.4f} at {year_of(wt0):.2f} "
+            f"({wT/86400:.0f} d), {100*edge:.2f}% network\n"
+            f"base:   min Phi = {base_min:.4f} at {year_of(bt0):.2f} "
+            f"({bT/86400:.0f} d), {100*edge_b:.2f}% network\n"
+            f"5% line = 0.0526; 10% line = 0.1111; {n} sampled anchors",
             transform=ax.transAxes, va="bottom", fontsize=7.2,
             bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="0.7",
                       alpha=0.9))
-    print(f"worst Phi {worst:.5f} at {year_of(wt0):.2f}; "
-          f"max network {100*edge:.2f}%")
-    print(f"median law: min Phi {med_min:.5f}; "
-          f"2024 anchor now {phi24:.3f}")
-    figs.save(fig, "estimated_work_history.png")
+    print(f"margin: min Phi {worst:.5f} at {year_of(wt0):.2f} "
+          f"({wT/86400:.0f} d); max network {100*edge:.2f}%")
+    print(f"base: min Phi {base_min:.5f} at {year_of(bt0):.2f} "
+          f"({bT/86400:.0f} d); max network {100*edge_b:.2f}%")
+    figs.save(fig, "finality_history.png")
 
 
 def main():

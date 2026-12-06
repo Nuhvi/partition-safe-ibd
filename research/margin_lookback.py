@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""Staleness tolerance for the decayed median-distance margin.
+"""Staleness table for the decayed median-distance margin.
 
 For every moment in the last 10 years, take the latest trusted block X
 earlier and set
 
     bar(t) = bottom(t) * [ actual(t-X) / median(t-X) ] ** w(t-X)
 
-    w(age) = exp[ -(age / 2.3 years)^2 ]
+    w(age) = exp[ -(age / 2.6 years)^2 ]
 
 The distance is one point at the anchor, not an average, and its weight falls
-with the age of that point.  The table reports:
+with the age of that point.  The table is evaluated at the moment, so the
+anchor period's hashrate is already known; the live rule at the anchor uses
+the last completed period before it (`model.anchor_hashrate`).  The table
+reports:
   * min bar/actual: the worst moment for a 5% fork (below 0.0526 it passes);
   * max bar/actual: the worst moment for liveness (above 1 the bar exceeds
     the actual);
   * min/max Phi: the same two tests on the cumulative work from the anchor.
 
-Anchors before 2014 are skipped: the price law is not a lower bound there.
+Anchors before 2014 are skipped: the fit is a backward extrapolation there.
 The console output gives the staleness table in ../README.md.
 """
 import model as M
@@ -41,9 +44,8 @@ def series():
         t.append((t0 + t1) / 2.0)
         nb = M.BTC.h[j + 1] - M.BTC.h[j]
         act.append(nb * M.BTC.d[j] * M.WORK / (t1 - t0) / 1e18)
-        bot.append(M.estimated_hashrate(t[-1]))
-        med.append(M.estimated_hashrate(t[-1], M.PRICE_A_MEDIAN,
-                                       M.PRICE_N_MEDIAN))
+        bot.append(M.law_bottom(t[-1]))
+        med.append(M.law_median(t[-1]))
     return t, act, bot, med, dt
 
 
@@ -55,7 +57,7 @@ def main():
     t_anchor = M.GENESIS + (ANCHOR_FROM - 2009) * M.YEAR
 
     print(f"moments in the last {LOOKBACK_YEAR:.0f} years; "
-          f"anchors from {ANCHOR_FROM:.0f}; weight exp[-(age/2.3 y)^2]")
+          f"anchors from {ANCHOR_FROM:.0f}; weight exp[-(age/{M.MARGIN_TAU:.1f} y)^2]")
     print(f"{'lookback':>9} {'minBar':>7} {'FPmom':>6} {'maxBar':>7} "
           f"{'FNmom':>6} {'minPhi':>7} {'safe%':>6} {'maxPhi':>7}")
     for label, shift in SPECS:
