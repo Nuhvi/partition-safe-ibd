@@ -9,7 +9,7 @@ near 1 at a quarter of a year and near 0 at three years.
 
 The left panel draws the weight that follows from that measurement:
 
-    w(age) = exp[ -(age / 2.3 years)^2 ]
+    w(age) = exp[ -(age / 2.6 years)^2 ]
 
 The right panel shows what the weight does to the finality test.  Phi is the
 bar divided by the honest work.  Without the decay, the bar holds the distance
@@ -17,7 +17,7 @@ at full weight, so the spread of Phi grows with the age of the anchor; at four
 and five years it climbs above 1 and the honest chain is denied, and it falls
 below the 5% line.  The decayed rule stays inside the corridor at every age.
 
-Anchors before 2014 are skipped: the price law is not a lower bound there.
+Anchors before 2014 are skipped: the fit is a backward extrapolation there.
 
 Outputs figures/estimated_hashrate_decay.png.
 """
@@ -94,7 +94,7 @@ def fig():
 
     tt = np.linspace(0.0, 5.0, 251)
     a1.plot(tt, [M.margin_weight(x * M.YEAR) for x in tt], color=BLUE, lw=1.6,
-            label=r"weight $w=\exp[-(age/2.3\,\mathrm{y})^2]$")
+            label=r"weight $w=\exp[-(age/2.6\,\mathrm{y})^2]$")
     a1.plot([0, 5], [1, 1], color=GREY, lw=1.3, ls="--",
             label="no decay: weight 1, held")
     a1.plot([x for x, _ in slopes], [b for _, b in slopes], "o", color=INK,

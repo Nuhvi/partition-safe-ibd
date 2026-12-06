@@ -5,7 +5,7 @@ The bar is the bottom law times the actual/median distance at the anchor,
 raised to a weight that falls with the age of the anchor:
 
     bar(t) = bottom(t) * [ actual(t-X) / median(t-X) ] ** w(X)
-    w(X)   = exp[ -(X / 2.3 years)^2 ]
+    w(X)   = exp[ -(X / 2.6 years)^2 ]
 
 The weight is 1 at zero age, so a fresh anchor gives the old bar.  As the
 anchor ages the bar reverts to the bottom law, because the gap between the
@@ -17,8 +17,9 @@ gives a bar inside the band.  The band starts where a three-year anchor
 exists, so the left edge is a data limit, not a policy.
 
 The band is drawn back to the first usable anchor, which is before 2014.
-Those early anchors are outside the rule: the price law is not a lower bound
-there, so the band sits on the actual instead of below it.
+Those early anchors are outside the rule: before 2014 the fit is a backward
+extrapolation and the law sits far above the network, so the band sits on the
+actual instead of below it.
 
 Outputs figures/estimated_hashrate.png.
 """
@@ -65,9 +66,8 @@ def periods():
         mid = (t0 + t1) / 2.0
         out.append((mid,
                     nb * M.BTC.d[j] * M.WORK / dt / 1e18,
-                    M.estimated_hashrate(mid),
-                    M.estimated_hashrate(mid, M.PRICE_A_MEDIAN,
-                                         M.PRICE_N_MEDIAN)))
+                    M.law_bottom(mid),
+                    M.law_median(mid)))
     return out
 
 
@@ -90,9 +90,8 @@ def edge(p, shift, n):
 
 def table():
     ts = rows_since(2016)
-    rb = [M.estimated_hashrate(t) / M.actual_hashrate(t) for t in ts]
-    rm = [M.estimated_hashrate(t, M.PRICE_A_MEDIAN, M.PRICE_N_MEDIAN) /
-          M.actual_hashrate(t) for t in ts]
+    rb = [M.law_bottom(t) / M.actual_hashrate(t) for t in ts]
+    rm = [M.law_median(t) / M.actual_hashrate(t) for t in ts]
     print("H_est/H_actual, 2016+  bottom %.2f/%.2f/%.2f  median %.2f/%.2f/%.2f"
           % (q(rb, .05), q(rb, .5), q(rb, .95),
              q(rm, .05), q(rm, .5), q(rm, .95)))
@@ -118,8 +117,8 @@ def latest():
     """Print the newest spine sample; it can be a partial period."""
     t = M.BTC.t1
     a = M.actual_hashrate(t)
-    b = M.estimated_hashrate(t)
-    m = M.estimated_hashrate(t, M.PRICE_A_MEDIAN, M.PRICE_N_MEDIAN)
+    b = M.law_bottom(t)
+    m = M.law_median(t)
     part = " (partial period)" if M.BTC.rows[-1][0] % 2016 else ""
     day = datetime.datetime.fromtimestamp(t, datetime.UTC)
     print("latest %s%s: actual %.0f EH/s, bottom %.0f (%.2fx), "
@@ -163,9 +162,9 @@ def fig():
                        label=f"bar, {STALE[0]} anchor "
                              f"(weight {M.margin_weight(STALE[1] * PERIOD):.2f})")
     h_bot, = ax.plot(xs, bot, color=GREEN, lw=0.8, ls="--", zorder=6,
-                     label="power law, bottom")
+                     label="hashrate law, bottom")
     h_med, = ax.plot(xs, med, color=ORANGE, lw=0.8, ls="-.", zorder=6,
-                     label="power law, median")
+                     label="hashrate law, median")
 
     ax.set_xlim(xs[0], xs[-1])
     ax.set_yscale("log")

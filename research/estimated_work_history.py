@@ -92,9 +92,8 @@ def fig():
     ax.set_xlim(2010, math.ceil(year_of(NOW)))
     ax.set_xlabel("year")
     ax.set_ylabel("Phi = bar / honest work")
-    ax.set_title("Phi over time: 5% network is safe; 10% network is not in "
-                 "2016-20\nbottom law; worst of "
-                 f"{n} sampled checkpoints: {year_of(wt0):.2f}, "
+    ax.set_title("Phi over time\n"
+                 f"worst of {n} sampled checkpoints: {year_of(wt0):.2f}, "
                  f"Phi={worst:.4f} (max network {100*edge:.2f}%); "
                  "5% line = 5.26% of honest work, 10% line = 11.11%")
     ax.legend(fontsize=7.5, loc="upper right", ncol=2)

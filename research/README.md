@@ -24,13 +24,14 @@ matplotlib style.
 ## Model
 
 `Chain` stores the spine, the difficulty step function, and prefix chainwork.
-`work(a,b)` is realised chainwork in hashes. The price law is converted to
-hashrate by the `dbtc` relation; the estimated-work bar is
+`work(a,b)` is realised chainwork in hashes. The estimated-work bar uses a
+power law fitted to the hashrate over 2014-2024 (median) and the same line
+divided by 4.05 (bottom); it is
 
 $$
 \text{bar}(T)=r_0\,\hat h(T),
 \qquad
-r_0=\frac{H_{\text{est}}(t_0)}{H_{\text{actual}}(t_0)}.
+r_0=\frac{H_{\text{bottom}}(t_0)}{H_{\text{actual}}(t_0)}.
 $$
 
 The **margin** scales the bottom law by the distance from the actual hashrate
@@ -40,7 +41,7 @@ falls with the age of the block:
 $$
 d=\frac{H_{\text{actual}}}{H_{\text{median}}},
 \qquad
-\omega(T)=e^{-(T/2.3\,\text{y})^2},
+\omega(T)=e^{-(T/2.6\,\text{y})^2},
 \qquad
 \text{bar}(T)=d^{\omega(T)}r_0\,\hat h(T).
 $$
