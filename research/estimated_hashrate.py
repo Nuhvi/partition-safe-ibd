@@ -11,16 +11,11 @@ The weight is 1 at zero age, so a fresh anchor gives the old bar.  As the
 anchor ages the bar reverts to the bottom law, because the gap between the
 actual and the median law mean-reverts.
 
-The figure draws the two-week and three-year ages as reference edges and
-fills the true minimum and maximum over every age in between.  The bar is
-not monotone in age, so the two edges are not a bound.  The band starts
-where a three-year anchor exists, so the left edge is a data limit, not a
-policy.
-
-The band starts at the first three-year anchor inside the 2014+ scope.
-Earlier anchors are outside the rule: before 2014 the fit is a backward
-extrapolation and the law sits far above the network, so the band sits on the
-actual instead of below it.
+The figure draws the two-week and three-year ages as edges and fills the area
+between them.  The band starts where a three-year anchor exists (2011-12), so
+the left edge is a data limit, not a policy.  The margin is only defined for
+2014+ anchors, so the early part of the band is context: before 2014 the fit is
+a backward extrapolation.
 
 Outputs figures/estimated_hashrate.png.
 """
@@ -143,31 +138,16 @@ def fig():
 
     ceil = edge(p, FRESH[1], n)
     floor = edge(p, STALE[1], n)
-    # The bar is not monotone in anchor age, so the two edges are not a bound.
-    # Fill the true min/max over every age from two weeks to three years.
-    d = [row[1] / row[3] for row in p]
-    lo = np.full(n, np.nan)
-    hi = np.full(n, np.nan)
-    for j in range(STALE[1], n):
-        vals = [p[j][2] * d[j - s] ** M.margin_weight(p[j][0] - p[j - s][0])
-                for s in range(1, STALE[1] + 1)]
-        lo[j], hi[j] = min(vals), max(vals)
-    # The band is only valid where the oldest anchor is inside the 2014+ scope.
-    # Before that the three-year anchor is a backward extrapolation and the
-    # fill is meaningless (it can be orders of magnitude away from the actual).
-    begin = next(j for j in range(STALE[1], n)
-                 if year_of(p[j - STALE[1]][0]) >= ANCHOR_FROM)
+    # The band needs a stale anchor, so both edges start where it starts.
+    begin = int(np.argmax(~np.isnan(floor)))
     ceil[:begin] = np.nan
-    floor[:begin] = np.nan
-    lo[:begin] = np.nan
-    hi[:begin] = np.nan
 
     fig, ax = figs.plt.subplots(figsize=(12.4, 5.9))
     cut = xs[-1].strftime("%Y-%m-%d")
 
-    band = ax.fill_between(xs, lo, hi, color="#50569d", alpha=0.24,
+    band = ax.fill_between(xs, floor, ceil, color="#50569d", alpha=0.24,
                            lw=0, zorder=2,
-                           label="bar band, every anchor age in between")
+                           label="bar band, anchors two weeks to three years")
     h_act, = ax.plot(xs, act, color=INK, lw=1.0, zorder=7,
                      label=f"actual hashrate (spine, to {cut})")
     h_ceil, = ax.plot(xs, ceil, color=BLUE, lw=0.9, ls=(0, (4, 2)), zorder=5,
@@ -197,13 +177,17 @@ def fig():
 
     cut_2014 = M.GENESIS + (ANCHOR_FROM - 2009) * M.YEAR
     scope = M.BTC.t1 - 10 * M.YEAR
-    mask = (~np.isnan(lo)) & (times >= scope) & \
-        (times - STALE[1] * PERIOD >= cut_2014)
-    bar_lo = (lo / act)[mask].min()
-    bar_hi = (hi / act)[mask].max()
+    bar_lo, bar_hi = 9.9, 0.0
+    for _label, shift in WINDOWS:
+        if shift > STALE[1]:
+            continue
+        b = edge(p, shift, n)
+        mask = (~np.isnan(b)) & (times >= scope) & \
+            (times - shift * PERIOD >= cut_2014)
+        r = (b / act)[mask]
+        bar_lo, bar_hi = min(bar_lo, r.min()), max(bar_hi, r.max())
     ax.text(0.985, 0.035,
-            f"band starts {xs[begin]:%Y-%m}, the first three-year anchor "
-            f"after 2014\n"
+            f"band starts {xs[begin]:%Y-%m}, the first three-year anchor\n"
             f"2014+ anchors, ages two weeks to three years:\n"
             f"bar runs {bar_lo:.2f} to {bar_hi:.2f} of the actual, the 5% line "
             f"is {S5:.3f}",

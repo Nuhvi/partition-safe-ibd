@@ -107,7 +107,7 @@ def main():
                     worst = (over, (j, s, v, e1, e78))
     over, ex = worst
     j, s, v, e1, e78 = ex
-    ok &= check("envelope needed", viol > 0,
+    ok &= check("edges are not a bound", viol > 0,
                 f"{viol}/{tot} intermediate ages outside the edges; worst "
                 f"{over:.2f}x at {year(p[j][0]):.2f} age {s}")
 

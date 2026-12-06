@@ -24,7 +24,7 @@ matplotlib style.
 ## Model
 
 `Chain` stores the spine, the difficulty step function, and prefix chainwork.
-`work(a,b)` is realised chainwork in hashes. The estimated-work bar uses a
+`work(a,b)` is realized chainwork in hashes. The estimated-work bar uses a
 power law fitted to the hashrate over 2014-2024 (median) and the same line
 divided by 4.05 (bottom); it is
 
@@ -62,8 +62,8 @@ estimate that the data no longer support. The weight is `model.margin_weight`.
 its shape.
 
 `phi_est(t0,T)` is `bar / honest_work`, with both terms in target blocks at the
-anchor hashrate: at most 1 for the honest chain, above `s` to keep an `s`-fork
-out.
+anchor hashrate: at most 1 for the honest chain, above `s/(1-s)` to keep an
+`s`-fork out.
 
 ## Reproduce
 
